@@ -1,0 +1,108 @@
+import { describe, expect, it, vi } from 'vitest';
+import {
+  buildUserMessage,
+  ExtractionError,
+  Extractor,
+  toEventsByPost,
+  type ExtractionResult,
+  type MessagesClient,
+} from '../src/extract/extractor.js';
+import { post } from './fixtures.js';
+
+const raw = (over: Partial<ExtractionResult['events'][number]> = {}) => ({
+  post: 1,
+  title: ' Джаз ',
+  summary: '',
+  category: 'концерт',
+  start_date: '2026-12-12',
+  end_date: null,
+  start_time: '8:00',
+  end_time: null,
+  venue: 'Barby',
+  address: null,
+  city: 'Тель-Авив',
+  is_online: false,
+  price: '80 ₪',
+  registration: null,
+  website: null,
+  ...over,
+});
+
+function fakeClient(response: object): MessagesClient & { calls: unknown[] } {
+  const calls: unknown[] = [];
+  return {
+    calls,
+    messages: {
+      parse: vi.fn(async (params: unknown) => {
+        calls.push(params);
+        return response;
+      }) as unknown as MessagesClient['messages']['parse'],
+    },
+  };
+}
+
+describe('buildUserMessage', () => {
+  it('numbers posts and gives the local publication date and links', () => {
+    const msg = buildUserMessage(
+      [post({ links: ['https://barby.co.il'] }), post({ msgId: 2, text: 'второй пост' })],
+      'Asia/Jerusalem',
+    );
+    expect(msg).toContain(
+      '<post number="1" channel="Афиша ТА" published="2026-12-06 12:00, Sunday">',
+    );
+    expect(msg).toContain('Links in the post: https://barby.co.il');
+    expect(msg).toContain('<post number="2"');
+  });
+});
+
+describe('toEventsByPost', () => {
+  it('cleans values and groups by post', () => {
+    const byPost = toEventsByPost(
+      { events: [raw(), raw({ post: 2, title: 'Лекция', start_time: 'evening' })] },
+      2,
+    );
+    expect(byPost[0]![0]).toMatchObject({ title: 'Джаз', summary: null, startTime: '08:00' });
+    expect(byPost[1]![0]).toMatchObject({ title: 'Лекция', startTime: null });
+  });
+
+  it('drops entries with a bad post number, empty title or bad date', () => {
+    const byPost = toEventsByPost(
+      { events: [raw({ post: 3 }), raw({ title: '  ' }), raw({ start_date: '12.12.2026' })] },
+      2,
+    );
+    expect(byPost).toEqual([[], []]);
+  });
+
+  it('ignores an end date that is not after the start', () => {
+    const byPost = toEventsByPost({ events: [raw({ end_date: '2026-12-12' })] }, 1);
+    expect(byPost[0]![0]!.endDate).toBeNull();
+  });
+});
+
+describe('Extractor', () => {
+  it('sends one request per batch with the configured model and low effort', async () => {
+    const client = fakeClient({
+      stop_reason: 'end_turn',
+      parsed_output: { events: [raw()] },
+      usage: { input_tokens: 1200, output_tokens: 300 },
+    });
+    const ex = new Extractor({ model: 'claude-haiku-5-5', timezone: 'Asia/Jerusalem', client });
+    const result = await ex.extractBatch([post()]);
+    expect(result.eventsByPost[0]).toHaveLength(1);
+    expect(result.inputTokens).toBe(1200);
+    const params = client.calls[0] as { model: string; output_config: { effort: string } };
+    expect(params.model).toBe('claude-haiku-5-5');
+    expect(params.output_config.effort).toBe('low');
+  });
+
+  it('raises on refusal or unparsable output', async () => {
+    const refusal = fakeClient({ stop_reason: 'refusal', parsed_output: null, usage: {} });
+    await expect(
+      new Extractor({ model: 'm', timezone: 'UTC', client: refusal }).extractBatch([post()]),
+    ).rejects.toThrow(ExtractionError);
+    const bad = fakeClient({ stop_reason: 'end_turn', parsed_output: null, usage: {} });
+    await expect(
+      new Extractor({ model: 'm', timezone: 'UTC', client: bad }).extractBatch([post()]),
+    ).rejects.toThrow(ExtractionError);
+  });
+});
