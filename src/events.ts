@@ -1,3 +1,4 @@
+import { addDays } from './dates.js';
 import type { ExtractedEvent, StoredEvent } from './types.js';
 
 /** Lowercase, strip punctuation and quotes, collapse spaces. */
@@ -49,6 +50,34 @@ export function sortEvents<T extends ExtractedEvent>(events: T[], primaryCities:
       (a.startTime ?? '99:99').localeCompare(b.startTime ?? '99:99') ||
       a.title.localeCompare(b.title),
   );
+}
+
+export interface DayEvents {
+  date: string;
+  events: StoredEvent[];
+}
+
+/**
+ * Events for each day in [from, to], in display order. A multi-day event (an exhibition, a
+ * festival) is listed only on the first day of the range it covers, not repeated every day.
+ */
+export function eventsByDay(
+  eventsOn: (day: string) => StoredEvent[],
+  from: string,
+  to: string,
+  primaryCities: string[],
+): DayEvents[] {
+  const seen = new Set<number>();
+  const days: DayEvents[] = [];
+  for (let day = from; day <= to; day = addDays(day, 1)) {
+    const events = sortEvents(
+      eventsOn(day).filter((e) => !seen.has(e.id)),
+      primaryCities,
+    );
+    for (const e of events) seen.add(e.id);
+    days.push({ date: day, events });
+  }
+  return days;
 }
 
 /** Plain-text rendering for the terminal. */

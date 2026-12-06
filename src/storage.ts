@@ -52,6 +52,10 @@ CREATE TABLE IF NOT EXISTS event_sources (
   channel_title TEXT NOT NULL,
   UNIQUE (event_id, url)
 );
+CREATE TABLE IF NOT EXISTS meta (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
 `;
 
 interface EventRow {
@@ -307,6 +311,21 @@ export class Store {
         channelTitle: s.channel_title,
       })),
     }));
+  }
+
+  /** A small persistent value, e.g. when the last collection finished. */
+  getMeta(key: string): string | undefined {
+    const row = this.db.prepare('SELECT value FROM meta WHERE key = ?').get(key) as
+      { value: string } | undefined;
+    return row?.value;
+  }
+
+  setMeta(key: string, value: string): void {
+    this.db
+      .prepare(
+        'INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
+      )
+      .run(key, value);
   }
 
   stats(): { channels: number; posts: number; pending: number; events: number } {
