@@ -36,7 +36,7 @@ your channels ──► collector (every 3 h) ──► pre-filter ──► Cla
 
 ## Requirements
 
-- Node.js 22 or newer
+- Node.js 22 or newer and [pnpm](https://pnpm.io) (`brew install pnpm` or `npm i -g pnpm`)
 - A Telegram account subscribed to the channels you want to read
 - A Claude API key from the [Claude Console](https://platform.claude.com) (billed separately from
   a claude.ai subscription)
@@ -47,10 +47,10 @@ your channels ──► collector (every 3 h) ──► pre-filter ──► Cla
 ```bash
 git clone https://github.com/klimanovsky/tg-events-bot.git
 cd tg-events-bot
-npm install
+pnpm install
 cp .env.example .env               # then fill it in
 cp channels.example.yaml channels.yaml
-npm run cli -- config              # check what was loaded (secrets are hidden)
+pnpm cli config                # check what was loaded (secrets are hidden)
 ```
 
 - Telegram account access: [docs/telegram-account.md](docs/telegram-account.md)
@@ -58,19 +58,19 @@ npm run cli -- config              # check what was loaded (secrets are hidden)
 
 ## Commands
 
-| Command           | What it does                                       |
-| ----------------- | -------------------------------------------------- |
-| `npm run login`   | Log in to your Telegram account once               |
-| `npm run collect` | Read new posts and extract events                  |
-| `npm run list`    | Print events for a day (`npm run list -- --today`) |
-| `npm start`       | Run the bot and the scheduled collector            |
+| Command            | What it does                                     |
+| ------------------ | ------------------------------------------------ |
+| `pnpm run login`   | Log in to your Telegram account once             |
+| `pnpm run collect` | Read new posts and extract events                |
+| `pnpm run list`    | Print events for a day (`pnpm run list --today`) |
+| `pnpm start`       | Run the bot and the scheduled collector          |
 
 ## Development
 
 ```bash
-npm run typecheck
-npm test
-npm run format
+pnpm typecheck
+pnpm test
+pnpm format
 ```
 
 Code layout:

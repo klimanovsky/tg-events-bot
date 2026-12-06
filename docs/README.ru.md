@@ -6,7 +6,7 @@
 
 ## Что понадобится
 
-- Node.js 22 или новее (`node --version`)
+- Node.js 22 или новее (`node --version`) и pnpm (`brew install pnpm` или `npm i -g pnpm`)
 - `api_id` и `api_hash` с <https://my.telegram.org> (раздел API development tools)
 - Ключ Claude API из [Claude Console](https://platform.claude.com); оплачивается отдельно от подписки claude.ai
 - Токен бота от [@BotFather](https://t.me/BotFather) и ваш Telegram id от [@userinfobot](https://t.me/userinfobot) (этап 2)
@@ -16,10 +16,10 @@
 ```bash
 cd ~/Projects/tg-events-bot
 git pull
-npm install
+pnpm install
 cp .env.example .env               # заполнить
 cp channels.example.yaml channels.yaml
-npm run cli -- config              # проверить, что подхватилось (секреты скрыты)
+pnpm cli config                # проверить, что подхватилось (секреты скрыты)
 ```
 
 `.env`, `channels.yaml` и папка `data/` в git не попадают.

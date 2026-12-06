@@ -1,6 +1,7 @@
 # Notes for Claude
 
-- TypeScript, ESM, Node 22+. Run `npm run typecheck`, `npm test` and `npm run format:check` before pushing.
+- TypeScript, ESM, Node 22+, pnpm (not npm). Run `pnpm typecheck`, `pnpm test` and `pnpm format:check` before pushing.
+  `login` and `list` clash with built-in pnpm commands: use `pnpm run login` / `pnpm run list`.
 - Telegram channels are read with GramJS (package `telegram`) through the owner's user account, read-only.
   The bot side uses grammY. Never add code that sends messages from the user account.
 - Keep running cost low: list commands must not call Claude; pre-filter posts before extraction;

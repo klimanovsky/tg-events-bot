@@ -14,7 +14,7 @@ to read channels, and the Bot API only to talk to you.
 1. Open <https://my.telegram.org>, log in with your phone number, go to **API development tools**
    and create an application (any name and short name; platform "Desktop" is fine).
 2. Copy `api_id` and `api_hash` into `.env` as `TG_API_ID` and `TG_API_HASH`.
-3. Run `npm run login` and enter the code Telegram sends to your app (and your 2FA password
+3. Run `pnpm run login` and enter the code Telegram sends to your app (and your 2FA password
    if you have one). This creates the session file set in `TG_SESSION_FILE`.
 4. The session appears in Telegram under **Settings → Devices**. End it there to revoke access.
 
