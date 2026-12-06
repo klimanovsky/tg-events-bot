@@ -24,12 +24,13 @@ jobs:
           git -c http.extraheader="AUTHORIZATION: basic $AUTH" \
             clone --depth 1 --branch "$REF" "https://github.com/$REPO.git" .
           git log -1 --format='%H %s'
+      - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
-          cache: npm
-      - run: npm ci
-      - run: npm run typecheck
-      - run: npm run format:check
-      - run: npm test
-      - run: npm run build
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm format:check
+      - run: pnpm test
+      - run: pnpm build

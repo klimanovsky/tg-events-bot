@@ -12,5 +12,5 @@ Because the program reads Telegram through your account, a server would hold you
 session file. Keeping it on your own laptop is the safer default.
 
 Moving to a server later: copy the project folder with `.env`, `channels.yaml` and `data/`, then
-run `npm start` under a process manager (systemd, pm2). Autostart on macOS (launchd) is planned
+run `pnpm start` under a process manager (systemd, pm2). Autostart on macOS (launchd) is planned
 for stage 4.

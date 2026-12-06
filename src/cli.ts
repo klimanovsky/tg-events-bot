@@ -4,7 +4,7 @@ import { ConfigError, loadConfig } from './config.js';
 
 const HELP = `tg-events: collect event announcements from Telegram channels
 
-Usage: npm run <command>   (or: npx tsx src/cli.ts <command>)
+Usage: pnpm run <command>   (or: pnpm cli <command>)
 
 Commands:
   login     Log in to your Telegram account once (stage 1)
