@@ -5,11 +5,25 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      # This repository uses SHA-256 object IDs, which actions/checkout cannot fetch,
+      # so clone with plain git (it detects the object format by itself).
+      - name: Checkout
+        env:
+          REF: ${{ github.head_ref || github.ref_name }}
+          REPO: ${{ github.repository }}
+          TOKEN: ${{ github.token }}
+        run: |
+          AUTH=$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)
+          git -c http.extraheader="AUTHORIZATION: basic $AUTH" \
+            clone --depth 1 --branch "$REF" "https://github.com/$REPO.git" .
+          git log -1 --format='%H %s'
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
