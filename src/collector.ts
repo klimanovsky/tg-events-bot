@@ -84,8 +84,15 @@ export async function collect({
   const unique = [...groups.values()].map((g) => g[0]!);
 
   // 4. Extract in batches.
+  if (unique.length) {
+    log(
+      `Pre-filter: ${candidates.length} of ${pending.length} post(s) look like announcements, ` +
+        `${unique.length} unique. Sending to Claude in batches of ${BATCH_SIZE}...`,
+    );
+  }
   for (let i = 0; i < unique.length; i += BATCH_SIZE) {
     const batch = unique.slice(i, i + BATCH_SIZE);
+    log(`Claude: posts ${i + 1}-${i + batch.length} of ${unique.length}`);
     summary.sentToClaude += batch.length;
     try {
       const result = await extractor.extractBatch(batch);
