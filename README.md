@@ -13,8 +13,8 @@ offline events in them, and answers questions like "what's on today?".
   Claude; a free pre-filter skips posts that are clearly not announcements; extraction
   uses a small model. Expected cost is about $1–3 per month for 10–15 channels.
 
-> **Status:** early development. Stage 0 (project skeleton) is done; the commands below
-> print "not implemented yet" until their stage lands. Русская инструкция:
+> **Status:** early development. Stage 1 (reading channels and extracting events from the
+> command line) is done; the bot arrives in stage 2. Русская инструкция:
 > [docs/README.ru.md](docs/README.ru.md).
 
 ## Roadmap
@@ -58,12 +58,14 @@ pnpm cli config                # check what was loaded (secrets are hidden)
 
 ## Commands
 
-| Command            | What it does                                     |
-| ------------------ | ------------------------------------------------ |
-| `pnpm run login`   | Log in to your Telegram account once             |
-| `pnpm run collect` | Read new posts and extract events                |
-| `pnpm run list`    | Print events for a day (`pnpm run list --today`) |
-| `pnpm start`       | Run the bot and the scheduled collector          |
+| Command                        | What it does                                                             |
+| ------------------------------ | ------------------------------------------------------------------------ |
+| `pnpm run login`               | Log in to your Telegram account once                                     |
+| `pnpm run collect`             | Read new posts and extract events                                        |
+| `pnpm run list`                | Events for today; also `--tomorrow`, `--weekend`, `--week`, `YYYY-MM-DD` |
+| `pnpm cli compare --model <m>` | Re-run extraction on recent posts with another model, without saving     |
+| `pnpm cli config`              | Show the loaded configuration (secrets hidden)                           |
+| `pnpm start`                   | Run the bot and the scheduled collector (stage 2)                        |
 
 ## Development
 
@@ -79,10 +81,12 @@ Code layout:
 src/
   config.ts     # .env + channels.yaml
   cli.ts        # command-line entry point
-  sources/      # where posts come from (Telegram via GramJS; add RSS etc. here)   [stage 1]
-  extract/      # pre-filter and post -> events with Claude                          [stage 1]
-  storage.ts    # SQLite                                                             [stage 1]
-  bot/          # bot commands and formatting                                       [stage 2]
+  sources/      # where posts come from (Telegram via GramJS; add RSS etc. here)
+  extract/      # free pre-filter, and post -> events with Claude
+  collector.ts  # read new posts, filter, extract, store
+  storage.ts    # SQLite: channels, posts, events and their sources
+  events.ts     # duplicate detection, ordering, formatting
+  bot/          # bot commands                                                       [stage 2]
 test/
 docs/
 ```
