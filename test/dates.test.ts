@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { addDays, formatDateTimeWithWeekday, listRange, todayIn, weekday } from '../src/dates.js';
+import {
+  addDays,
+  formatDateTimeWithWeekday,
+  formatShortDateTime,
+  listRange,
+  parseUserDate,
+  todayIn,
+  weekday,
+} from '../src/dates.js';
 
 describe('dates', () => {
   it('uses the local date of the time zone', () => {
@@ -40,5 +48,31 @@ describe('listRange', () => {
   });
   it('rejects unknown options', () => {
     expect(() => listRange(['--yesterday'], sunday)).toThrow();
+  });
+});
+
+describe('parseUserDate', () => {
+  const today = '2026-12-10';
+  it('accepts ISO and day.month forms', () => {
+    expect(parseUserDate('2027-01-05', today)).toBe('2027-01-05');
+    expect(parseUserDate('20.12', today)).toBe('2026-12-20');
+    expect(parseUserDate('5/1', today)).toBe('2027-01-05');
+    expect(parseUserDate('10.12', today)).toBe('2026-12-10');
+    expect(parseUserDate('20.12.2026', today)).toBe('2026-12-20');
+    expect(parseUserDate('20.12.26', today)).toBe('2026-12-20');
+  });
+  it('rejects things that are not real dates', () => {
+    expect(parseUserDate('31.02', today)).toBeUndefined();
+    expect(parseUserDate('32.12', today)).toBeUndefined();
+    expect(parseUserDate('привет', today)).toBeUndefined();
+    expect(parseUserDate('2026-13-01', today)).toBeUndefined();
+  });
+});
+
+describe('formatShortDateTime', () => {
+  it('formats in the given time zone', () => {
+    expect(formatShortDateTime(new Date('2026-12-10T06:05:00Z'), 'Asia/Jerusalem')).toBe(
+      '10.12 08:05',
+    );
   });
 });

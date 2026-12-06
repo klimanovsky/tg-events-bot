@@ -1,12 +1,15 @@
 #!/usr/bin/env node
 import 'dotenv/config';
 import { createInterface } from 'node:readline/promises';
+import { GrammyError } from 'grammy';
+import { COMMANDS, createBot, notifyOwners } from './bot/bot.js';
 import { collect } from './collector.js';
-import { ConfigError, loadConfig, type Config } from './config.js';
-import { addDays, listRange, todayIn } from './dates.js';
-import { formatEventPlain, sortEvents } from './events.js';
+import { ConfigError, loadConfig, requireValue, type Config } from './config.js';
+import { listRange, todayIn } from './dates.js';
+import { eventsByDay, formatEventPlain } from './events.js';
 import { BATCH_SIZE, Extractor } from './extract/extractor.js';
 import { login, TelegramSource } from './sources/telegram.js';
+import { CollectScheduler } from './scheduler.js';
 import { Store } from './storage.js';
 
 const HELP = `tg-events: collect event announcements from Telegram channels
@@ -19,7 +22,7 @@ Commands:
   list      Print events: --today (default), --tomorrow, --weekend, --week, or a date YYYY-MM-DD
   compare   Re-run extraction on recent posts with another model and print the result,
             without saving: compare --model claude-sonnet-5-5 --limit 16
-  start     Run the bot and the scheduled collector (stage 2)
+  start     Run the bot and collect new posts every COLLECT_INTERVAL_HOURS
   config    Show the loaded configuration (secrets hidden)
   help      Show this message
 `;
@@ -78,9 +81,9 @@ const collectCommand: Command = async () => {
 };
 
 function printEvents(config: Config, store: Store, from: string, to: string): void {
-  for (let day = from; day <= to; day = addDays(day, 1)) {
-    const events = sortEvents(store.eventsBetween(day), config.primaryCities);
-    console.log(`\n=== ${day} (${events.length}) ===`);
+  const days = eventsByDay((d) => store.eventsBetween(d), from, to, config.primaryCities);
+  for (const { date, events } of days) {
+    console.log(`\n=== ${date} (${events.length}) ===`);
     if (events.length === 0) console.log('No events found.');
     for (const e of events) console.log(`${formatEventPlain(e)}\n`);
   }
@@ -138,6 +141,67 @@ const compareCommand: Command = async (args) => {
   }
 };
 
+const startCommand: Command = async () => {
+  const config = loadConfig();
+  requireValue(config.bot.token, 'BOT_TOKEN');
+  const log = (m: string) => console.log(`${new Date().toISOString()} ${m}`);
+  if (config.bot.allowedUserIds.length === 0) {
+    log(
+      'ALLOWED_USER_IDS is empty: the bot will show events to nobody. Send it any message to learn your id.',
+    );
+  }
+  const store = new Store(config.dbPath);
+  const extractor = new Extractor({ model: config.claude.extractModel, timezone: config.timezone });
+  const scheduler = new CollectScheduler({
+    store,
+    intervalMs: config.collectIntervalHours * 60 * 60 * 1000,
+    log,
+    run: async () => {
+      const source = new TelegramSource(config);
+      try {
+        return await collect({ config, source, store, extractor, log });
+      } finally {
+        await source.close();
+      }
+    },
+    onFailure: (error) =>
+      notifyOwners(bot, config, `Не получилось проверить каналы: ${error}\nПовторю позже.`),
+  });
+  const bot = createBot({ config, store, collector: scheduler, log });
+
+  try {
+    await bot.init();
+  } catch (err) {
+    store.close();
+    if (err instanceof GrammyError && err.error_code === 401) {
+      throw new ConfigError('BOT_TOKEN was rejected by Telegram. Check it with @BotFather.');
+    }
+    throw err;
+  }
+  await bot.api.setMyCommands(COMMANDS.map((c) => ({ ...c })));
+
+  let stopping: Promise<void> | undefined;
+  const stop = () =>
+    (stopping ??= (async () => {
+      log('Stopping...');
+      if (bot.isRunning()) await bot.stop();
+      await scheduler.stop();
+      store.close();
+    })());
+  process.once('SIGINT', () => void stop());
+  process.once('SIGTERM', () => void stop());
+
+  scheduler.start();
+  log(
+    `Bot @${bot.botInfo.username} is running. Collecting every ${config.collectIntervalHours} h. Ctrl+C to stop.`,
+  );
+  try {
+    await bot.start(); // resolves after bot.stop()
+  } finally {
+    await stop();
+  }
+};
+
 const showConfig: Command = () => {
   const c = loadConfig();
   const hidden = (v: unknown) => (v ? 'set' : 'not set');
@@ -174,7 +238,7 @@ const commands: Record<string, Command> = {
   collect: collectCommand,
   list: listCommand,
   compare: compareCommand,
-  start: () => console.log('Not implemented yet: the bot arrives in stage 2.'),
+  start: startCommand,
   config: showConfig,
   help: () => console.log(HELP),
 };

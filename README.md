@@ -13,8 +13,8 @@ offline events in them, and answers questions like "what's on today?".
   Claude; a free pre-filter skips posts that are clearly not announcements; extraction
   uses a small model. Expected cost is about $1–3 per month for 10–15 channels.
 
-> **Status:** early development. Stage 1 (reading channels and extracting events from the
-> command line) is done; the bot arrives in stage 2. Русская инструкция:
+> **Status:** early development. Stages 1–2 are done: channels are read on a schedule and the
+> bot answers list commands. Free-form questions arrive in stage 3. Русская инструкция:
 > [docs/README.ru.md](docs/README.ru.md).
 
 ## Roadmap
@@ -40,7 +40,7 @@ your channels ──► collector (every 3 h) ──► pre-filter ──► Cla
 - A Telegram account subscribed to the channels you want to read
 - A Claude API key from the [Claude Console](https://platform.claude.com) (billed separately from
   a claude.ai subscription)
-- A bot token from [@BotFather](https://t.me/BotFather) (stage 2)
+- A bot token from [@BotFather](https://t.me/BotFather) and your numeric Telegram user id
 
 ## Setup
 
@@ -65,7 +65,31 @@ pnpm cli config                # check what was loaded (secrets are hidden)
 | `pnpm run list`                | Events for today; also `--tomorrow`, `--weekend`, `--week`, `YYYY-MM-DD` |
 | `pnpm cli compare --model <m>` | Re-run extraction on recent posts with another model, without saving     |
 | `pnpm cli config`              | Show the loaded configuration (secrets hidden)                           |
-| `pnpm start`                   | Run the bot and the scheduled collector (stage 2)                        |
+| `pnpm start`                   | Run the bot and collect new posts every `COLLECT_INTERVAL_HOURS`         |
+
+## The bot
+
+1. Create a bot with [@BotFather](https://t.me/BotFather) (`/newbot`) and put its token in
+   `BOT_TOKEN` in `.env`.
+2. Run `pnpm start` and send the bot any message. It replies with your Telegram id; put it in
+   `ALLOWED_USER_IDS` (comma-separated for several people) and restart. The bot answers only
+   these users, and only in private chats.
+3. Commands:
+
+| Command               | What it shows                                                 |
+| --------------------- | ------------------------------------------------------------- |
+| `/today`, `/tomorrow` | Events today or tomorrow                                      |
+| `/weekend`            | Friday and Saturday                                           |
+| `/week`               | The next 7 days                                               |
+| `/date 20.12`         | Events on a date (`20.12`, `20.12.2026`, `2026-12-20`)        |
+| `/collect`            | Read the channels now instead of waiting for the next run     |
+| `/status`             | When channels were last read, the next run, errors and counts |
+
+A plain date sent as a message works like `/date`. While `pnpm start` runs, channels are read
+every `COLLECT_INTERVAL_HOURS` (3 by default). The time of the last run is kept in the database,
+so a restart does not trigger an extra run, and a laptop that slept through a run catches up when
+it wakes. If a run fails (for example the Telegram session was ended), the bot tells you and tries
+again in 30 minutes.
 
 ## Development
 
@@ -86,7 +110,8 @@ src/
   collector.ts  # read new posts, filter, extract, store
   storage.ts    # SQLite: channels, posts, events and their sources
   events.ts     # duplicate detection, ordering, formatting
-  bot/          # bot commands                                                       [stage 2]
+  scheduler.ts  # runs the collector every few hours, catches up after sleep
+  bot/          # Telegram bot: commands, access check, message formatting
 test/
 docs/
 ```

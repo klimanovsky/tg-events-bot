@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { formatEventPlain, sameEvent, similarTitles, sortEvents } from '../src/events.js';
+import {
+  eventsByDay,
+  formatEventPlain,
+  sameEvent,
+  similarTitles,
+  sortEvents,
+} from '../src/events.js';
 import { event } from './fixtures.js';
 
 describe('similarTitles', () => {
@@ -60,5 +66,27 @@ describe('formatEventPlain', () => {
     expect(text).not.toContain('Регистрация');
     expect(text).toContain('Источник: A https://t.me/a/1');
     expect(text).toContain('Источник: B https://t.me/b/2');
+  });
+});
+
+describe('eventsByDay', () => {
+  it('lists a multi-day event only on the first day of the range', () => {
+    const expo = {
+      ...event({ title: 'Выставка', startDate: '2026-12-01', endDate: '2026-12-31' }),
+      id: 1,
+      sources: [],
+    };
+    const gig = { ...event({ title: 'Концерт', startDate: '2026-12-11' }), id: 2, sources: [] };
+    const days = eventsByDay(
+      (d) => (d === '2026-12-11' ? [expo, gig] : [expo]),
+      '2026-12-10',
+      '2026-12-12',
+      ['Тель-Авив'],
+    );
+    expect(days.map((d) => [d.date, d.events.map((e) => e.title)])).toEqual([
+      ['2026-12-10', ['Выставка']],
+      ['2026-12-11', ['Концерт']],
+      ['2026-12-12', []],
+    ]);
   });
 });
