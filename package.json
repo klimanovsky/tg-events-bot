@@ -1,0 +1,38 @@
+{
+  "name": "tg-events-bot",
+  "version": "0.1.0",
+  "description": "Telegram bot that collects event announcements from Telegram channels and answers \"what's on today?\"",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "bin": {
+    "tg-events": "dist/cli.js"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "cli": "tsx src/cli.ts",
+    "login": "tsx src/cli.ts login",
+    "collect": "tsx src/cli.ts collect",
+    "list": "tsx src/cli.ts list",
+    "start": "tsx src/cli.ts start"
+  },
+  "dependencies": {
+    "dotenv": "^18.0.10",
+    "yaml": "^2.9.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "prettier": "^3.10.2",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

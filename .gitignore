@@ -1,0 +1,9 @@
+node_modules/
+dist/
+coverage/
+
+# Secrets and local state: never commit these
+.env
+channels.yaml
+data/
+*.session

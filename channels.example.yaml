@@ -1,0 +1,10 @@
+# Copy to channels.yaml (git-ignored) and list the channels to read.
+# Your Telegram account must be subscribed to each channel.
+# A channel can be given as:
+#   - a public username:        "@channel_name" or "https://t.me/channel_name"
+#   - an invite link (private): "https://t.me/+AbCdEfGhIjK"
+#   - a numeric id (private):   "-1001234567890"
+channels:
+  - ref: '@example_events_channel'
+  - ref: 'https://t.me/+AbCdEfGhIjK'
+    title: My private channel # optional, only for your own reference
