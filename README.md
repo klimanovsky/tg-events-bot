@@ -34,6 +34,10 @@ your channels ──► collector (every 3 h) ──► pre-filter ──► Cla
 (GramJS, your account)                                   (extract)
 ```
 
+Only posts from the last `MAX_POST_AGE_DAYS` (7 by default) are extracted, so after a long pause
+the bot does not spend tokens on old announcements. Claude is told today's date and leaves out
+events that are already over; an exhibition or festival that started earlier but still runs is kept.
+
 ## Requirements
 
 - Node.js 22 or newer and [pnpm](https://pnpm.io) (`brew install pnpm` or `npm i -g pnpm`)

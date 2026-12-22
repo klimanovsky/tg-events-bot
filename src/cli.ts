@@ -72,6 +72,7 @@ const collectCommand: Command = async () => {
         '',
         `Channels: ${s.channels}`,
         `New posts: ${s.newPosts}`,
+        `Skipped as older than ${config.maxPostAgeDays} days: ${s.skippedAsOld}`,
         `Skipped by the free filter: ${s.skippedByFilter}`,
         `Sent to Claude (${config.claude.extractModel}): ${s.sentToClaude}${s.failed ? `, failed: ${s.failed}` : ''}`,
         `Events: ${s.eventsCreated} new, ${s.eventsMerged} merged into existing`,

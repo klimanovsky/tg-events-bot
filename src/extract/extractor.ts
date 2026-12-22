@@ -1,7 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod';
 import { z } from 'zod';
-import { formatDateTimeWithWeekday, isIsoDate } from '../dates.js';
+import { formatDateTimeWithWeekday, isIsoDate, todayIn } from '../dates.js';
 import type { ExtractedEvent, Post } from '../types.js';
 
 /** How many posts go into one Claude request. */
@@ -48,6 +48,11 @@ exhibitions, markets, workshops, meetups, festivals, performances, sports and th
 Return nothing for a post that announces no specific event with a date (news, ads for a product,
 reviews of past events, general recommendations, a venue's opening hours).
 
+Only events that are still ahead are wanted. Today's date is given before the posts. Skip an event
+that is over before today, including single dates of a repeated event that have passed. Keep an
+exhibition, festival or other continuous event that started earlier but still runs today: give its
+real start_date and an end_date of today or later.
+
 Rules:
 - One entry per event. A post with a list of events gives several entries.
 - An event repeated on several dates gives one entry per date. An exhibition or festival that runs
@@ -76,6 +81,8 @@ export interface MessagesClient {
 export interface ExtractorOptions {
   model: string;
   timezone: string;
+  /** For tests; "today" for skipping past events is taken from it. */
+  now?: () => Date;
   client?: MessagesClient;
   effort?: 'low' | 'medium' | 'high';
   log?: (message: string) => void;
@@ -90,14 +97,16 @@ export interface BatchResult {
 
 export class ExtractionError extends Error {}
 
-export function buildUserMessage(posts: Post[], timezone: string): string {
-  return posts
+export function buildUserMessage(posts: Post[], timezone: string, now = new Date()): string {
+  const today = `Today is ${formatDateTimeWithWeekday(now, timezone).replace(/ \d{2}:\d{2}/, '')}.`;
+  const body = posts
     .map((p, i) => {
       const text = p.text.length > MAX_POST_CHARS ? `${p.text.slice(0, MAX_POST_CHARS)} …` : p.text;
       const links = p.links.length ? `\nLinks in the post: ${p.links.join(' ')}` : '';
       return `<post number="${i + 1}" channel="${p.channelTitle.replace(/"/g, "'")}" published="${formatDateTimeWithWeekday(p.date, timezone)}">\n${text}${links}\n</post>`;
     })
     .join('\n\n');
+  return `${today}\n\n${body}`;
 }
 
 const clean = (v: string | null | undefined): string | null => {
@@ -110,8 +119,15 @@ const cleanTime = (v: string | null): string | null => {
   return m ? `${m[1]!.padStart(2, '0')}:${m[2]}` : null;
 };
 
-/** Turn the model's output into validated events grouped by post. Drops entries with bad dates. */
-export function toEventsByPost(result: ExtractionResult, postCount: number): ExtractedEvent[][] {
+/**
+ * Turn the model's output into validated events grouped by post. Drops entries with bad dates,
+ * and, given today (YYYY-MM-DD), events that are over before it.
+ */
+export function toEventsByPost(
+  result: ExtractionResult,
+  postCount: number,
+  today?: string,
+): ExtractedEvent[][] {
   const byPost: ExtractedEvent[][] = Array.from({ length: postCount }, () => []);
   for (const e of result.events) {
     const bucket = byPost[e.post - 1];
@@ -119,6 +135,7 @@ export function toEventsByPost(result: ExtractionResult, postCount: number): Ext
     if (!bucket || !title || !isIsoDate(e.start_date)) continue;
     const endDate =
       e.end_date && isIsoDate(e.end_date) && e.end_date > e.start_date ? e.end_date : null;
+    if (today && (endDate ?? e.start_date) < today) continue;
     bucket.push({
       title,
       summary: clean(e.summary),
@@ -172,11 +189,12 @@ export class Extractor {
    */
   async extractBatch(posts: Post[]): Promise<BatchResult> {
     if (posts.length === 0) return { eventsByPost: [], inputTokens: 0, outputTokens: 0 };
+    const now = this.options.now?.() ?? new Date();
     const response = await this.client.messages.parse({
       model: this.options.model,
       max_tokens: MAX_OUTPUT_TOKENS,
       system: SYSTEM_PROMPT,
-      messages: [{ role: 'user', content: buildUserMessage(posts, this.options.timezone) }],
+      messages: [{ role: 'user', content: buildUserMessage(posts, this.options.timezone, now) }],
       output_config: {
         format: extractionFormat,
         effort: this.options.effort ?? 'low',
@@ -207,7 +225,11 @@ export class Extractor {
       throw new ExtractionError('Response did not match the expected format');
     }
     return {
-      eventsByPost: toEventsByPost(response.parsed_output, posts.length),
+      eventsByPost: toEventsByPost(
+        response.parsed_output,
+        posts.length,
+        todayIn(this.options.timezone, now),
+      ),
       inputTokens,
       outputTokens,
     };

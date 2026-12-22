@@ -7,6 +7,7 @@ const HOUR = 60 * 60 * 1000;
 const summary: CollectSummary = {
   channels: 1,
   newPosts: 2,
+  skippedAsOld: 0,
   skippedByFilter: 1,
   sentToClaude: 1,
   failed: 0,
