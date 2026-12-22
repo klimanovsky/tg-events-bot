@@ -8,6 +8,11 @@ import type { ExtractedEvent, Post } from '../types.js';
 export const BATCH_SIZE = 8;
 /** Long posts are cut to this many characters before sending. */
 const MAX_POST_CHARS = 4000;
+/**
+ * Output cap per request, thinking included. Higher values need streaming (SDK timeouts), so a
+ * batch whose events do not fit is split instead.
+ */
+const MAX_OUTPUT_TOKENS = 16000;
 
 const nullableString = z.string().nullable();
 
@@ -73,6 +78,7 @@ export interface ExtractorOptions {
   timezone: string;
   client?: MessagesClient;
   effort?: 'low' | 'medium' | 'high';
+  log?: (message: string) => void;
 }
 
 export interface BatchResult {
@@ -133,6 +139,25 @@ export function toEventsByPost(result: ExtractionResult, postCount: number): Ext
   return byPost;
 }
 
+/**
+ * The zod output format, but a reply that is not valid JSON gives parsed_output null instead of
+ * an exception. The SDK parses before we can look at stop_reason, so without this a reply cut
+ * off at max_tokens surfaces only as "Unterminated string in JSON".
+ */
+const extractionFormat = (() => {
+  const format = zodOutputFormat(ExtractionSchema);
+  return {
+    ...format,
+    parse: (text: string): ExtractionResult | null => {
+      try {
+        return format.parse(text);
+      } catch {
+        return null;
+      }
+    },
+  };
+})();
+
 export class Extractor {
   private readonly client: MessagesClient;
 
@@ -140,32 +165,51 @@ export class Extractor {
     this.client = options.client ?? new Anthropic();
   }
 
-  /** Extract events from up to BATCH_SIZE posts in one request. */
+  /**
+   * Extract events from up to BATCH_SIZE posts in one request. If the reply is cut off at
+   * max_tokens (posts with long lists of events), the batch is split in half and each half is
+   * sent again, down to single posts.
+   */
   async extractBatch(posts: Post[]): Promise<BatchResult> {
     if (posts.length === 0) return { eventsByPost: [], inputTokens: 0, outputTokens: 0 };
     const response = await this.client.messages.parse({
       model: this.options.model,
-      max_tokens: 16000,
+      max_tokens: MAX_OUTPUT_TOKENS,
       system: SYSTEM_PROMPT,
       messages: [{ role: 'user', content: buildUserMessage(posts, this.options.timezone) }],
       output_config: {
-        format: zodOutputFormat(ExtractionSchema),
+        format: extractionFormat,
         effort: this.options.effort ?? 'low',
       },
     });
+    const inputTokens = response.usage.input_tokens;
+    const outputTokens = response.usage.output_tokens;
     if (response.stop_reason === 'refusal') {
       throw new ExtractionError('Claude declined to process this batch');
     }
     if (response.stop_reason === 'max_tokens') {
-      throw new ExtractionError('Response was cut off (max_tokens)');
+      if (posts.length === 1) {
+        throw new ExtractionError('Response was cut off (max_tokens) even for a single post');
+      }
+      const mid = Math.ceil(posts.length / 2);
+      this.options.log?.(
+        `Response was cut off (max_tokens) for ${posts.length} posts, splitting into ${mid} + ${posts.length - mid}`,
+      );
+      const first = await this.extractBatch(posts.slice(0, mid));
+      const second = await this.extractBatch(posts.slice(mid));
+      return {
+        eventsByPost: [...first.eventsByPost, ...second.eventsByPost],
+        inputTokens: inputTokens + first.inputTokens + second.inputTokens,
+        outputTokens: outputTokens + first.outputTokens + second.outputTokens,
+      };
     }
     if (!response.parsed_output) {
       throw new ExtractionError('Response did not match the expected format');
     }
     return {
       eventsByPost: toEventsByPost(response.parsed_output, posts.length),
-      inputTokens: response.usage.input_tokens,
-      outputTokens: response.usage.output_tokens,
+      inputTokens,
+      outputTokens,
     };
   }
 }

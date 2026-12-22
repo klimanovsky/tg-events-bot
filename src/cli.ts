@@ -60,7 +60,11 @@ const collectCommand: Command = async () => {
       config,
       source,
       store,
-      extractor: new Extractor({ model: config.claude.extractModel, timezone: config.timezone }),
+      extractor: new Extractor({
+        model: config.claude.extractModel,
+        timezone: config.timezone,
+        log: (m) => console.log(m),
+      }),
       log: (m) => console.log(m),
     });
     console.log(
@@ -151,7 +155,11 @@ const startCommand: Command = async () => {
     );
   }
   const store = new Store(config.dbPath);
-  const extractor = new Extractor({ model: config.claude.extractModel, timezone: config.timezone });
+  const extractor = new Extractor({
+    model: config.claude.extractModel,
+    timezone: config.timezone,
+    log,
+  });
   const scheduler = new CollectScheduler({
     store,
     intervalMs: config.collectIntervalHours * 60 * 60 * 1000,
