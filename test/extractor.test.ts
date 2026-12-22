@@ -105,4 +105,58 @@ describe('Extractor', () => {
       new Extractor({ model: 'm', timezone: 'UTC', client: bad }).extractBatch([post()]),
     ).rejects.toThrow(ExtractionError);
   });
+  it('splits a batch whose reply was cut off at max_tokens', async () => {
+    const calls: { posts: number }[] = [];
+    const client: MessagesClient = {
+      messages: {
+        parse: vi.fn(async (params: { messages: { content: string }[] }) => {
+          const posts = params.messages[0]!.content.match(/<post number=/g)!.length;
+          calls.push({ posts });
+          if (posts > 2) {
+            return {
+              stop_reason: 'max_tokens',
+              parsed_output: null,
+              usage: { input_tokens: 10, output_tokens: 16000 },
+            };
+          }
+          return {
+            stop_reason: 'end_turn',
+            parsed_output: { events: [raw({ post: posts })] },
+            usage: { input_tokens: 5, output_tokens: 100 },
+          };
+        }) as unknown as MessagesClient['messages']['parse'],
+      },
+    };
+    const log = vi.fn();
+    const posts = [1, 2, 3, 4, 5].map((msgId) => post({ msgId }));
+    const result = await new Extractor({ model: 'm', timezone: 'UTC', client, log }).extractBatch(
+      posts,
+    );
+    // 5 -> 3 + 2, then 3 -> 2 + 1
+    expect(calls.map((c) => c.posts)).toEqual([5, 3, 2, 1, 2]);
+    expect(result.eventsByPost.map((e) => e.length)).toEqual([0, 1, 1, 0, 1]);
+    expect(result.outputTokens).toBe(16000 * 2 + 100 * 3);
+    expect(log).toHaveBeenCalledTimes(2);
+  });
+
+  it('raises when a single post is still cut off', async () => {
+    const client = fakeClient({ stop_reason: 'max_tokens', parsed_output: null, usage: {} });
+    await expect(
+      new Extractor({ model: 'm', timezone: 'UTC', client }).extractBatch([post()]),
+    ).rejects.toThrow(/cut off/);
+  });
+
+  it('passes an output format that returns null for cut-off JSON instead of throwing', async () => {
+    const client = fakeClient({
+      stop_reason: 'end_turn',
+      parsed_output: { events: [] },
+      usage: {},
+    });
+    await new Extractor({ model: 'm', timezone: 'UTC', client }).extractBatch([post()]);
+    const params = client.calls[0] as {
+      output_config: { format: { parse: (text: string) => unknown } };
+    };
+    expect(params.output_config.format.parse('{"events": [{"title": "Джаз')).toBeNull();
+    expect(params.output_config.format.parse('{"events": []}')).toEqual({ events: [] });
+  });
 });
