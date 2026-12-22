@@ -9,6 +9,8 @@ import type { Post } from './types.js';
 export interface CollectSummary {
   channels: number;
   newPosts: number;
+  /** Posts older than MAX_POST_AGE_DAYS, not sent anywhere. */
+  skippedAsOld: number;
   skippedByFilter: number;
   sentToClaude: number;
   failed: number;
@@ -24,6 +26,7 @@ export interface CollectDeps {
   store: Store;
   extractor: Extractor;
   log?: (message: string) => void;
+  now?: () => Date;
 }
 
 const textKey = (p: Post) => p.text.replace(/\s+/g, ' ').trim().toLowerCase();
@@ -35,10 +38,12 @@ export async function collect({
   store,
   extractor,
   log = () => {},
+  now = () => new Date(),
 }: CollectDeps): Promise<CollectSummary> {
   const summary: CollectSummary = {
     channels: 0,
     newPosts: 0,
+    skippedAsOld: 0,
     skippedByFilter: 0,
     sentToClaude: 0,
     failed: 0,
@@ -64,11 +69,16 @@ export async function collect({
     }
   }
 
-  // 2. Free pre-filter.
+  // 2. Posts older than the window (after a long pause, or retried for days) are dropped:
+  // their events are mostly over. Then the free pre-filter.
+  const cutoff = new Date(now().getTime() - config.maxPostAgeDays * 24 * 60 * 60 * 1000);
   const pending = store.pendingPosts();
   const candidates: Post[] = [];
   for (const p of pending) {
-    if (looksLikeAnnouncement(p.text)) candidates.push(p);
+    if (p.date < cutoff) {
+      store.setPostStatus(p, 'skipped');
+      summary.skippedAsOld++;
+    } else if (looksLikeAnnouncement(p.text)) candidates.push(p);
     else {
       store.setPostStatus(p, 'skipped');
       summary.skippedByFilter++;
@@ -82,6 +92,10 @@ export async function collect({
     groups.set(key, [...(groups.get(key) ?? []), p]);
   }
   const unique = [...groups.values()].map((g) => g[0]!);
+
+  if (summary.skippedAsOld) {
+    log(`Skipped ${summary.skippedAsOld} post(s) older than ${config.maxPostAgeDays} days`);
+  }
 
   // 4. Extract in batches.
   if (unique.length) {

@@ -41,6 +41,7 @@ const EnvSchema = z.object({
   DB_PATH: z.string().default('data/events.db'),
   COLLECT_INTERVAL_HOURS: z.coerce.number().positive().default(3),
   INITIAL_POSTS_PER_CHANNEL: z.coerce.number().int().positive().default(30),
+  MAX_POST_AGE_DAYS: z.coerce.number().int().positive().default(7),
   TIMEZONE: z.string().default('Asia/Jerusalem'),
   PRIMARY_CITIES: z
     .string()
@@ -69,6 +70,8 @@ export interface Config {
   dbPath: string;
   collectIntervalHours: number;
   initialPostsPerChannel: number;
+  /** Posts older than this are not extracted: their events are mostly over. */
+  maxPostAgeDays: number;
   timezone: string;
   primaryCities: string[];
 }
@@ -113,6 +116,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     dbPath: e.DB_PATH,
     collectIntervalHours: e.COLLECT_INTERVAL_HOURS,
     initialPostsPerChannel: e.INITIAL_POSTS_PER_CHANNEL,
+    maxPostAgeDays: e.MAX_POST_AGE_DAYS,
     timezone: e.TIMEZONE,
     primaryCities: e.PRIMARY_CITIES,
   };

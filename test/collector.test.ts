@@ -44,6 +44,8 @@ function fakeExtractor(fail = false): Extractor & { batches: Post[][] } {
 }
 
 const config = loadConfig({ CHANNELS_FILE: '/nonexistent.yaml' });
+/** The day after the fixture posts were published. */
+const now = () => new Date('2026-12-07T10:00:00Z');
 
 describe('collect', () => {
   it('filters, deduplicates reposts and stores events with every source', async () => {
@@ -71,7 +73,7 @@ describe('collect', () => {
     });
     const extractor = fakeExtractor();
     const store = new Store(':memory:');
-    const s = await collect({ config, source, store, extractor });
+    const s = await collect({ config, source, store, extractor, now });
 
     expect(s).toMatchObject({
       channels: 2,
@@ -86,7 +88,7 @@ describe('collect', () => {
     expect(store.stats().pending).toBe(0);
 
     // Second run reads only newer posts and sends nothing.
-    const again = await collect({ config, source, store, extractor });
+    const again = await collect({ config, source, store, extractor, now });
     expect(again.newPosts).toBe(0);
     expect(source.afterIds.slice(-2)).toEqual([
       ['1', 11],
@@ -106,8 +108,40 @@ describe('collect', () => {
       ],
     });
     const store = new Store(':memory:');
-    const s = await collect({ config, source, store, extractor: fakeExtractor(true) });
+    const s = await collect({ config, source, store, extractor: fakeExtractor(true), now });
     expect(s.failed).toBe(1);
     expect(store.pendingPosts()).toHaveLength(1);
+  });
+
+  it('skips posts older than MAX_POST_AGE_DAYS without sending them to Claude', async () => {
+    const text = 'Концерт 12.12 в 20:00 в Тель-Авиве, вход свободный';
+    const source = fakeSource({
+      '1': [
+        post({ channelKey: '1', msgId: 1, text, date: new Date('2026-11-29T09:00:00Z') }),
+        post({
+          channelKey: '1',
+          msgId: 2,
+          text: `${text}!`,
+          date: new Date('2026-11-30T11:00:00Z'),
+        }),
+      ],
+    });
+    const extractor = fakeExtractor();
+    const store = new Store(':memory:');
+    const s = await collect({ config, source, store, extractor, now });
+    expect(s).toMatchObject({ newPosts: 2, skippedAsOld: 1, sentToClaude: 1 });
+    expect(extractor.batches.flat().map((p) => p.msgId)).toEqual([2]);
+    expect(store.stats().pending).toBe(0);
+  });
+
+  it('drops a post left for a retry once it is older than the window', async () => {
+    const source = fakeSource({ '1': [post({ channelKey: '1', msgId: 1 })] });
+    const store = new Store(':memory:');
+    await collect({ config, source, store, extractor: fakeExtractor(true), now });
+    expect(store.pendingPosts()).toHaveLength(1);
+    const later = () => new Date('2026-12-20T10:00:00Z');
+    const s = await collect({ config, source, store, extractor: fakeExtractor(), now: later });
+    expect(s).toMatchObject({ skippedAsOld: 1, sentToClaude: 0 });
+    expect(store.pendingPosts()).toHaveLength(0);
   });
 });

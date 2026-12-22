@@ -125,6 +125,7 @@ describe('bot', () => {
         summary: {
           channels: 3,
           newPosts: 10,
+          skippedAsOld: 0,
           skippedByFilter: 6,
           sentToClaude: 4,
           failed: 0,

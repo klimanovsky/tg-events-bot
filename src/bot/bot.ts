@@ -55,7 +55,8 @@ const NOT_ALLOWED = (id: number) =>
 
 export function formatCollectSummary(s: CollectSummary): string {
   return [
-    `Каналов: ${s.channels}, новых постов: ${s.newPosts}`,
+    `Каналов: ${s.channels}, новых постов: ${s.newPosts}` +
+      (s.skippedAsOld ? `, пропущено старых: ${s.skippedAsOld}` : ''),
     `Отсеяно бесплатным фильтром: ${s.skippedByFilter}, отправлено в Claude: ${s.sentToClaude}` +
       (s.failed ? `, с ошибкой: ${s.failed} (повторю в следующий раз)` : ''),
     `Событий: ${s.eventsCreated} новых, ${s.eventsMerged} уже были`,
